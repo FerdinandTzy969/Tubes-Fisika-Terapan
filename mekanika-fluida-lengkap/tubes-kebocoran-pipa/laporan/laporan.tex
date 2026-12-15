@@ -1,0 +1,564 @@
+% main.tex -- Paper Fisika Terapan: Kebocoran Pipa Air PDAM (Mekanika Fluida)
+% Kompilasi: pdfLaTeX (dua kali). Di Overleaf: unggah zip ini, compiler pdfLaTeX.
+% Angka di results/parameter.tex dan results/tabel_model.tex dibuat otomatis oleh
+% python/simulasi_bocor.py (proyek tubes-kebocoran-pipa); jangan diedit manual.
+\documentclass[10pt,a4paper,twocolumn]{article}
+
+\usepackage[a4paper,top=2cm,bottom=2.2cm,left=1.8cm,right=1.8cm,columnsep=0.7cm]{geometry}
+\usepackage[indonesian,provide=*]{babel}
+\usepackage[T1]{fontenc}
+\usepackage{times}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tikz}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{float}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{../grafik/}{figures/}}
+\input{results/parameter.tex}
+
+% ---- gaya paper -------------------------------------------------------------
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{1.2ex plus .3ex}{0.6ex}
+\titlespacing*{\subsection}{0pt}{1ex plus .3ex}{0.4ex}
+\captionsetup{font=small,labelsep=colon}
+\captionsetup[table]{position=top}
+\setlist{nosep,leftmargin=1.4em}
+\setlength{\emergencystretch}{2em}
+\addto\captionsindonesian{\renewcommand{\figurename}{Gambar}\renewcommand{\tablename}{Tabel}%
+  \renewcommand{\refname}{Pustaka}}
+\newcommand{\kasus}[1]{\par\smallskip\noindent\textbf{#1}\ }
+
+\begin{document}
+
+\twocolumn[%
+\begin{@twocolumnfalse}
+\begin{center}
+{\LARGE\bfseries\linespread{1.1}\selectfont Kebocoran Pipa Air PDAM: Model Kontinuitas--Bernoulli--Torricelli, Simulasi Bagi-Dua, dan Deteksi Bocor dengan Dua Sensor Debit\par}
+\vspace{10pt}
+{\large Marvel Ferdinand Ardiansyah$^{1}$, Alhaadi Rizqi Siddiq$^{1}$\par}
+\vspace{3pt}
+{\small $^{1}$Departemen Teknik Instrumentasi, Fakultas Vokasi, Institut Teknologi Sepuluh Nopember\\
+NRP: 2042261113, 2042261032 \quad$\cdot$\quad Mata kuliah Fisika Terapan\par}
+\end{center}
+\vspace{6pt}
+
+\begin{center}\textbf{Abstrak}\end{center}
+\vspace{-4pt}
+{\small
+Pipa distribusi yang bocor dapat membuang banyak air tanpa terlihat. Paper ini memodelkan pipa PVC
+lurus sepanjang 20~m (diameter dalam 20~mm, tekanan 1~bar) dengan satu lubang bocor memakai persamaan
+kontinuitas, persamaan Bernoulli yang ditambah rugi gesek Darcy--Weisbach, dan teorema Torricelli.
+Gabungan ketiganya menghasilkan satu persamaan nonlinear untuk tekanan di lubang, $F(p_b)=0$, yang
+diselesaikan dengan metode bagi-dua di Python. Lubang 3~mm di titik 12~m membuang \QbocorPipa~L/menit
+atau sekitar \hilangHariPipa~liter per hari. Model ideal tanpa gesekan menaksir debit bocor terlalu besar
+\galatIdealMinPipa--\galatIdealMaksPipa\,\%, dan galat ini dapat dinyatakan tertutup sebagai
+$\sqrt{p_s/p_b}-1$. Selisih dua sensor debit yang dirata-rata 10~s mendeteksi bocor \tTundaPipa~s setelah
+terjadi tanpa alarm palsu, dan rumus lokasi turunan kami menaksir letak bocor dengan simpangan
+\simpLokMinPipa--\simpLokMaksPipa~m. Model yang sama dijalankan pada Arduino Uno di Wokwi dan cocok dengan
+Python dalam selisih $\le 2$\,\%.\par
+\smallskip\noindent\textbf{Kata kunci:} mekanika fluida, kontinuitas, Bernoulli, Torricelli,
+Darcy--Weisbach, metode bagi-dua, deteksi kebocoran, instrumentasi.\par}
+
+\vspace{8pt}
+\begin{center}\textbf{Abstract}\end{center}
+\vspace{-4pt}
+{\small
+A leaking distribution pipe can lose a large amount of water unnoticed. This paper models a straight
+20~m PVC pipe (20~mm inner diameter, 1~bar supply pressure) with a single leak, using the continuity
+equation, Bernoulli's equation extended with Darcy--Weisbach friction loss, and Torricelli's theorem.
+Combining them yields one nonlinear equation for the pressure at the leak, $F(p_b)=0$, solved by
+bisection in Python. A 3~mm hole at 12~m discharges 3.04~L/min, about 4,373~litres per day. The
+frictionless model overestimates the leak flow by 20--44\,\%, an error that equals $\sqrt{p_s/p_b}-1$.
+The difference between two flow sensors, averaged over 10~s, detects the leak 3~s after onset with no
+false alarm, and the derived location formula estimates the leak position with a spread of 0.25--0.48~m.
+The same model runs on an Arduino Uno in Wokwi and agrees with Python within 2\,\%.\par}
+\vspace{14pt}
+\end{@twocolumnfalse}]
+
+%=============================================================================
+\section{Pendahuluan dan Rumusan Kasus}
+Pipa PDAM membawa air bertekanan dari jaringan distribusi ke rumah pelanggan. Ketika pipa retak, air
+menyembur keluar lewat lubang dan tidak pernah sampai ke keran. Kebocoran kecil sering tidak terlihat
+karena terjadi di dalam tanah, padahal dalam sehari volumenya bisa ribuan liter. Kasus ini memakai hampir
+semua materi mekanika fluida pada modul \cite{modul2}: air yang masuk harus sama dengan air yang keluar
+(kontinuitas), tekanan turun sepanjang pipa karena gesekan (Bernoulli dengan rugi), dan semburan dari
+lubang mengikuti Torricelli.
+
+\kasus{Kasus.} Pipa PVC lurus mendatar, panjang $L=20$~m, diameter dalam $D=20$~mm, tekanan gauge di ujung
+awal $p_s=100$~kPa (1~bar), dengan keran di ujung akhir. Satu lubang berdiameter $d_b=3$~mm muncul pada
+jarak $x_b=12$~m. Di ujung awal (S1) dan ujung akhir (S2) dipasang sensor debit dan sensor tekanan.
+
+\kasus{Pertanyaan terukur.}
+\begin{enumerate}
+  \item Berapa debit air yang hilang lewat satu lubang, dan bagaimana pengaruh ukuran lubang, tekanan
+        PDAM, serta letak lubang?
+  \item Seberapa besar galat bila gesekan pipa diabaikan?
+  \item Dapatkah bocor dideteksi, dan letaknya ditaksir, hanya dengan dua pasang sensor?
+  \item Kapan model ini tidak lagi berlaku?
+\end{enumerate}
+
+\kasus{Cakupan.} Air dianggap tak termampatkan, aliran tunak, pipa mendatar dengan diameter tetap, dan
+hanya ada satu lubang tanpa cabang atau pelanggan lain di antara kedua sensor. Kerugian di sambungan,
+belokan, dan katup tidak dihitung.
+
+%=============================================================================
+\section{Sumber dan Parameter}
+Persamaan kontinuitas, Bernoulli, Torricelli, serta metode bagi-dua diambil dari modul Fisika Terapan
+Part~2 \cite{modul2} dan buku fisika dasar \cite{hrw}. Rugi gesek pipa memakai rumus Darcy--Weisbach dan
+koefisien debit lubang tajam dari buku mekanika fluida \cite{white,munson}. Tabel~\ref{tab:param}
+merangkum parameter beserta asalnya. Nilai yang tidak diukur langsung diberi status \emph{asumsi} dan
+pengaruhnya dibahas di Bagian~\ref{sec:batas}.
+
+\begin{table*}[t]
+\centering
+\small
+\caption{Parameter simulasi (sama di Python dan Arduino).}
+\label{tab:param}
+\begin{tabular}{@{}llrll@{}}
+\toprule
+Parameter & Simbol & Nilai & Satuan & Status / asal \\
+\midrule
+Rapat massa air & $\rho$ & 998 & kg/m$^3$ & Air pada suhu ruang \cite{white} \\
+Diameter dalam pipa PVC & $D$ & 20 & mm & Skenario (pipa rumah 3/4 inci) \\
+Panjang pipa & $L$ & 20 & m & Skenario \\
+Faktor gesek Darcy & $f$ & 0,025 & -- & Asumsi, nilai khas pipa halus pada $Re\approx4\times10^4$ \cite{white} \\
+Tekanan PDAM (gauge) & $p_s$ & 100 & kPa & Skenario (1 bar) \\
+Bukaan keran; koefisien debit keran & $d_k$; $C_{d,k}$ & 10; 0,80 & mm; -- & Asumsi \\
+Diameter lubang bocor & $d_b$ & 3 & mm & Kasus utama, divariasikan 1--8 mm \\
+Letak lubang bocor & $x_b$ & 12 & m & Kasus utama, divariasikan 0,5--19,5 m \\
+Koefisien debit lubang & $C_d$ & 0,62 & -- & Nilai khas lubang bertepi tajam \cite{white,munson} \\
+Derau sensor debit / tekanan & -- & 0,3; 0,5 & L/menit; kPa & Asumsi (meniru sensor murah) \\
+Bibit acak & \texttt{SEED} & 2026 & -- & Keterulangan \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+%=============================================================================
+\section{Model Fisis dan Penurunan}
+\subsection{Gambar sistem dan asumsi}
+Gambar~\ref{fig:sistem} menunjukkan pipa yang ditinjau. Debit yang masuk $Q_1$ terbagi di lubang menjadi
+debit bocor $Q_\text{bocor}$ dan debit yang diteruskan ke keran $Q_2$. Tekanan di lubang disebut $p_b$.
+Asumsi: (i) air tak termampatkan dan aliran tunak; (ii) pipa mendatar dan diameternya tetap sehingga $v$
+dan $z$ tidak berubah di setiap ruas; (iii) faktor gesek $f$ konstan; (iv) lubang dan keran diperlakukan
+sebagai lubang tajam dengan koefisien debit tetap.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[>=stealth, scale=0.55, font=\scriptsize]
+  \fill[blue!15] (0,-0.3) rectangle (12,0.3);
+  \draw[very thick] (0,0.3) -- (12,0.3); \draw[very thick] (0,-0.3) -- (12,-0.3);
+  \draw[thick,fill=gray!20] (-1.6,-0.7) rectangle (0,0.7); \node[align=center] at (-0.8,0) {PDAM\\$p_s$};
+  \draw[fill=yellow!40] (0.8,0.3) rectangle (1.6,0.8); \node[font=\tiny] at (1.2,0.55) {S1};
+  \node[above] at (1.2,0.8) {$P_1,Q_1$};
+  \draw[fill=yellow!40] (10.2,0.3) rectangle (11.0,0.8); \node[font=\tiny] at (10.6,0.55) {S2};
+  \node[above] at (10.6,0.8) {$P_2,Q_2$};
+  \draw[thick,fill=gray!30] (12,-0.35) rectangle (12.4,0.35);
+  \draw[->,thick,blue!60!black] (12.4,0) -- (13.1,0) node[below]{keran};
+  \foreach \a in {-15,0,15}
+    \draw[blue!60!black,thick] (7.2,-0.3) .. controls (7.2+\a/40,-0.8) .. (7.2+\a/18,-1.3);
+  \node at (8.9,-1.0) {$Q_\text{bocor}$, $d_b$};
+  \draw[->,thick,blue!60!black] (2.5,0) -- (4,0); \draw[->,thick,blue!60!black] (8.3,0) -- (9.6,0);
+  \node at (3.25,0.55) {$Q_1$}; \node at (8.95,0.55) {$Q_2$};
+  \draw[<->] (0,-1.7) -- (7.2,-1.7) node[midway,below]{$x_b$};
+  \draw[<->] (0,-2.5) -- (12,-2.5) node[midway,below]{$L$};
+  \draw[dashed] (7.2,-0.3) -- (7.2,-1.7);
+  \node[above] at (7.2,0.3) {$p_b$};
+\end{tikzpicture}
+\caption{Pipa yang ditinjau. S1 dan S2 membaca tekanan dan debit di ujung awal dan ujung akhir. Lubang
+bocor berada pada jarak $x_b$ dengan tekanan $p_b$.}
+\label{fig:sistem}
+\end{figure}
+
+\subsection{Persamaan dasar}
+\textbf{Kontinuitas.} Air tidak menumpuk di dalam pipa, sehingga di titik bocor
+\begin{equation}
+  Q_1 = Q_2 + Q_\text{bocor}, \qquad Q = Av . \label{eq:kont}
+\end{equation}
+
+\textbf{Bernoulli dengan rugi gesek.} Untuk aliran ideal $p+\tfrac12\rho v^2+\rho gz$ tetap \cite{modul2}.
+Karena $v$ dan $z$ tetap dalam satu ruas, yang tersisa hanya penurunan tekanan akibat gesekan dinding
+(Darcy--Weisbach \cite{white}):
+\begin{equation}
+  p_\text{awal}-p_\text{akhir} = f\,\frac{\ell}{D}\,\frac{\rho v^2}{2} = k'\,\ell\,Q^2,
+  \quad k'=\frac{f\rho}{2DA^2}. \label{eq:darcy}
+\end{equation}
+Tekanan turun linear terhadap panjang ruas $\ell$ dengan kemiringan sebanding $Q^2$.
+
+\textbf{Torricelli untuk lubang.} Bernoulli dari dalam pipa (tekanan $p$) ke udara luar memberi
+$v_\text{jet}=\sqrt{2p/\rho}$. Penyempitan pancaran dikoreksi koefisien debit $C_d$:
+\begin{equation}
+  Q = C_d\,A_\text{lubang}\sqrt{2p/\rho} . \label{eq:torr}
+\end{equation}
+Rumus ini dipakai untuk lubang bocor ($C_d=0{,}62$) dan keran ($C_{d,k}=0{,}80$). Untuk keran,
+$p_2=K_kQ_2^2$ dengan $K_k=\rho/[2(C_{d,k}A_k)^2]$.
+
+\subsection{Persamaan tekanan di lubang}
+Ruas sebelum bocor memberi $p_s-p_b=k'x_bQ_1^2$; ruas sesudah bocor sampai keran memberi
+$p_b=[k'(L-x_b)+K_k]Q_2^2$. Substitusi $Q_1$, $Q_2$, dan (\ref{eq:torr}) ke (\ref{eq:kont}) menghasilkan
+satu persamaan dalam $p_b$:
+\begin{equation}
+\begin{split}
+  F(p_b)={}&\sqrt{\frac{p_s-p_b}{k'x_b}}-\sqrt{\frac{p_b}{k'(L-x_b)+K_k}}\\
+  &-C_dA_b\sqrt{\frac{2p_b}{\rho}}=0 .
+\end{split} \label{eq:F}
+\end{equation}
+Persamaan ini tidak dapat diselesaikan secara aljabar. Karena $F(0)>0$ dan $F(p_s)<0$, akarnya pasti ada
+di $(0,p_s)$ dan dapat dicari dengan bagi-dua.
+
+\textbf{Pemeriksaan satuan.} $[k']=$ (kg/m$^3$)/(m$\cdot$m$^4$) $=$ kg/m$^8$. Suku akar pertama:
+$\sqrt{\text{Pa}/(k'\,\text{m})}=\sqrt{\text{m}^6/\text{s}^2}=$ m$^3$/s; suku Torricelli:
+m$^2\cdot\sqrt{\text{Pa}/(\text{kg/m}^3)}=$ m$^3$/s. Ketiga suku bersatuan debit.
+
+\subsection{Dua tingkat model}
+Model~1 (ideal) mengabaikan gesekan sehingga $p_b=p_s$ dan $Q_{b,1}=C_dA_b\sqrt{2p_s/\rho}$. Model~2
+(lengkap) memakai $p_b$ dari (\ref{eq:F}). Karena pada pipa bergesekan $p_b<p_s$, model ideal selalu
+menaksir terlalu besar, dengan galat relatif
+\begin{equation}
+  \frac{Q_{b,1}-Q_{b,2}}{Q_{b,2}}=\sqrt{\frac{p_s}{p_b}}-1 . \label{eq:galat}
+\end{equation}
+Model ideal hanya layak bila rugi tekanan sebelum lubang kecil dibanding $p_s$.
+
+\subsection{Rumus letak bocor}
+Tekanan di lubang dapat dihitung dari arah S1 (turun sejauh $x_b$ dengan debit $Q_1$) dan dari arah S2
+(naik sejauh $L-x_b$ dengan debit $Q_2$). Menyamakan keduanya,
+$P_1-k'x_bQ_1^2=P_2+k'(L-x_b)Q_2^2$, memberi
+\begin{equation}
+  x_b=\frac{P_1-P_2-k'LQ_2^2}{k'\left(Q_1^2-Q_2^2\right)} . \label{eq:lokasi}
+\end{equation}
+Satuan pembilang Pa dan penyebut (kg/m$^8$)(m$^6$/s$^2$) $=$ Pa/m, sehingga hasilnya meter.
+
+%=============================================================================
+\section{Metode Numerik dan Keterulangan}
+Program \texttt{python/simulasi\_bocor.py} (NumPy) mencari $p_b$ dengan bagi-dua pada selang $(0,p_s)$
+sampai lebar selang di bawah toleransi; kasus utama selesai dalam \iterasiPipa\ iterasi. Program kemudian
+menghitung profil tekanan, memvariasikan $d_b$, $p_s$, dan $x_b$, serta membangkitkan data sensor virtual
+selama 300~s (bocor mulai $t=120$~s, derau debit 0,3~L/menit dan tekanan 0,5~kPa). Rumus
+(\ref{eq:lokasi}) diuji 30 kali untuk tiap letak bocor dengan data dirata-rata 60~s. Semua hasil disimpan
+sebagai berkas \texttt{.dat}, lalu \texttt{gnuplot/grafik.gp} membuat enam grafik (Gambar~\ref{fig:g12}--\ref{fig:g56}),
+termasuk \texttt{fit} $Q=a\sqrt{p_s}$. Angka di paper ini dibaca otomatis dari
+\texttt{results/parameter.tex}, sehingga tidak ada penyalinan manual.
+
+\kasus{Menjalankan ulang.} Dari folder proyek: \texttt{python simulasi\_bocor.py} (folder \texttt{python}),
+lalu \texttt{gnuplot grafik.gp} (folder \texttt{gnuplot}), lalu kompilasi paper ini. Bibit acak tetap
+(\texttt{SEED = 2026}) sehingga hasil sama persis.
+
+\kasus{Berkas yang dikumpulkan.} \texttt{simulasi\_bocor.py}, \texttt{grafik.gp}, folder \texttt{data/}
+dan \texttt{grafik/}, sketch \texttt{deteksi\_bocor.ino} beserta \texttt{diagram.json} untuk Wokwi,
+\texttt{README.md}, dan paper ini (PDF dan sumber \LaTeX).
+
+%=============================================================================
+\section{Verifikasi dan Batas Validasi}
+\subsection{Pemeriksaan model}
+\textbf{Kontinuitas.} Kasus utama menghasilkan $Q_1=\QsatuPipa$ dan $Q_2=\QduaPipa$~L/menit, sedangkan
+Torricelli memberi $Q_\text{bocor}=\QbocorPipa$~L/menit. Sisa $Q_1-Q_2-Q_\text{bocor}$ hanya
+$\sisaKontPipa$ dari debit bocor, sesuai toleransi bagi-dua.
+
+\textbf{Kasus tanpa bocor.} Dengan $d_b=0$, debit \QnormalPipa~L/menit ($v=\vnormalPipa$~m/s) dan tekanan
+turun linear dari 100 ke \pduaNormalPipa~kPa, sesuai (\ref{eq:darcy}).
+
+\textbf{Jenis aliran.} $Re=\rho vD/\mu\approx\RePipa$, sehingga aliran turbulen dan $f=0{,}025$ wajar
+untuk pipa PVC halus.
+
+\textbf{Hitungan tangan.} Dengan $p_b=\pbPipa$~kPa, $v_\text{jet}=\sqrt{2(\pbPipa\times10^3)/998}=\vjetPipa$~m/s
+dan $Q_\text{bocor}=0{,}62\times7{,}07\times10^{-6}\times\vjetPipa$~m$^3$/s $\approx$ \QbocorPipa~L/menit,
+sama dengan program.
+
+\subsection{Perbandingan dua tingkat model}
+\begin{table}[t]
+\centering
+\small
+\caption{Debit bocor (L/menit) model ideal dan lengkap ($p_s=100$~kPa, $x_b=12$~m).}
+\label{tab:model}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+$d_b$ (mm) & $p_b$ (kPa) & Model 1 & Model 2 & Galat M1 (\%) \\
+\midrule
+\input{results/tabel_model.tex}\\
+\bottomrule
+\end{tabular}
+\end{table}
+Tabel~\ref{tab:model} menunjukkan model ideal meleset \galatIdealMinPipa--\galatIdealMaksPipa\,\%, dan
+setiap baris memenuhi (\ref{eq:galat}). Galat membesar dengan ukuran lubang karena lubang besar menarik
+debit lebih besar, rugi gesek sebelum lubang bertambah, dan $p_b$ makin jauh di bawah $p_s$.
+
+\subsection{Batas validasi}
+Verifikasi di atas membuktikan solver menyelesaikan persamaannya dengan benar, bukan bahwa persamaan itu
+sesuai pipa nyata. Data sensor dibangkitkan dari model yang sama, sehingga kecocokannya wajar sangat
+baik; validasi terhadap pipa sungguhan belum dilakukan.
+
+%=============================================================================
+\section{Eksperimen Numerik dan Analisis}
+\subsection{Profil tekanan sepanjang pipa}
+Gambar~\ref{fig:g12}(a) menunjukkan garis tekanan ``patah'' di lubang. Sebelum lubang garisnya lebih curam
+karena debit lebih besar. Debit masuk justru naik dari \QnormalPipa\ menjadi \QsatuPipa~L/menit karena
+lubang membuka jalan keluar tambahan, sementara air yang sampai ke keran turun menjadi \QduaPipa~L/menit.
+Jadi PDAM mengirim lebih banyak air, sedangkan pelanggan menerima lebih sedikit. Air terbuang
+\hilangHariPipa~L per hari (sekitar \hilangBulanPipa~m$^3$ per bulan); bila lubang menghadap ke atas,
+semburannya dapat mencapai \tinggijetPipa~m.
+
+\begin{figure*}[t]
+\centering
+\begin{subfigure}{0.49\textwidth}\includegraphics[width=\linewidth]{g1_profil_tekanan.png}\caption{}\end{subfigure}\hfill
+\begin{subfigure}{0.49\textwidth}\includegraphics[width=\linewidth]{g2_variasi_diameter.png}\caption{}\end{subfigure}
+\caption{(a) Tekanan sepanjang pipa tanpa dan dengan bocor ($d_b=3$~mm, $x_b=12$~m). (b) Debit masuk,
+debit keluar, dan debit bocor terhadap diameter lubang.}
+\label{fig:g12}
+\end{figure*}
+
+\subsection{Variasi ukuran lubang}
+Debit bocor naik kira-kira sebanding luas lubang ($\propto d_b^2$), sedikit lebih lambat karena $p_b$ ikut
+turun saat lubang membesar (Gambar~\ref{fig:g12}b). Pada $d_b=8$~mm sekitar 37\,\% air yang masuk terbuang.
+
+\subsection{Variasi tekanan PDAM}
+Titik-titik Python jatuh tepat pada kurva \texttt{fit} $Q=a\sqrt{p_s}$ (Gambar~\ref{fig:g34}a). Menaikkan
+tekanan empat kali (50 ke 200~kPa) hanya menggandakan debit bocor (2,15 ke 4,30~L/menit), sesuai
+Torricelli. Ini juga menjelaskan mengapa PDAM menurunkan tekanan pada malam hari: kebocoran ikut berkurang.
+
+\begin{figure*}[t]
+\centering
+\begin{subfigure}{0.49\textwidth}\includegraphics[width=\linewidth]{g3_variasi_tekanan.png}\caption{}\end{subfigure}\hfill
+\begin{subfigure}{0.49\textwidth}\includegraphics[width=\linewidth]{g4_variasi_lokasi.png}\caption{}\end{subfigure}
+\caption{(a) Debit bocor terhadap tekanan PDAM beserta \texttt{fit} Gnuplot $Q=a\sqrt{p_s}$. (b) Debit bocor
+dan tekanan di lubang terhadap letak bocor.}
+\label{fig:g34}
+\end{figure*}
+
+\subsection{Variasi letak bocor}
+Makin jauh lubang dari sumber, makin kecil $p_b$ (98,5~kPa di 0,5~m menjadi 47,8~kPa di 19,5~m), sehingga
+debit bocor turun dari 3,69 ke 2,57~L/menit (Gambar~\ref{fig:g34}b). Bocor yang dekat sumber lebih merugikan.
+
+\subsection{Deteksi bocor terhadap waktu}
+Selisih mentah $Q_1-Q_2$ kadang melewati batas 1~L/menit hanya karena derau. Setelah dirata-rata 10~s,
+selisihnya tetap dekat nol dan alarm palsu selama 120~s pertama tercatat \alarmPalsuPipa\ kali
+(Gambar~\ref{fig:g56}a). Bocor dimulai pada $t=120$~s dan alarm menyala pada $t=\tDeteksiPipa$~s, tunda
+\tTundaPipa~s. Jendela rata-rata yang lebih panjang mengurangi alarm palsu tetapi memperlambat deteksi.
+
+\begin{figure*}[t]
+\centering
+\begin{subfigure}{0.49\textwidth}\includegraphics[width=\linewidth]{g5_deteksi_waktu.png}\caption{}\end{subfigure}\hfill
+\begin{subfigure}{0.49\textwidth}\includegraphics[width=\linewidth]{g6_lokasi_estimasi.png}\caption{}\end{subfigure}
+\caption{(a) Atas: bacaan S1 dan S2; bawah: selisih debit, rata-rata 10~s, batas alarm, dan saat alarm
+menyala. (b) Letak bocor taksiran (\ref{eq:lokasi}) terhadap letak sebenarnya, 30 percobaan, rata-rata 60~s.}
+\label{fig:g56}
+\end{figure*}
+
+\subsection{Taksiran letak bocor}
+Rata-rata taksiran hampir selalu berada di garis ``taksiran = sebenarnya'' dengan simpangan
+\simpLokMinPipa--\simpLokMaksPipa~m (Gambar~\ref{fig:g56}b). Untuk pipa 20~m, petugas cukup menggali sekitar
+satu meter di sekitar titik taksiran. Simpangan terbesar terjadi dekat ujung pipa, karena di sana tekanan
+kecil sehingga $Q_1^2-Q_2^2$ kecil dan mudah terganggu derau.
+
+%=============================================================================
+\section{Kaitan Instrumentasi}
+\kasus{Rantai pengukuran.} Sensor debit turbin dan sensor tekanan di S1 dan S2 $\rightarrow$ Arduino
+mencacah pulsa debit dan membaca tegangan tekanan lewat ADC $\rightarrow$ selisih debit dirata-rata dan
+dibandingkan dengan batas $\rightarrow$ LCD, LED, buzzer, dan data CSV lewat Serial.
+
+\kasus{Resolusi.} Sensor turbin memberi $f=KQ$; dengan $K=5{,}5$~Hz per L/menit dan waktu cacah 1~s,
+resolusinya $1/K\approx0{,}18$~L/menit, jauh di bawah debit bocor \QbocorPipa~L/menit. Sensor tekanan
+0--1,2~MPa (0,5--4,5~V) dengan ADC 10~bit memberi resolusi $1200/(0{,}8\times1023)\approx1{,}5$~kPa, cukup
+kasar, sehingga tekanan dan debit dirata-rata sebelum dipakai di (\ref{eq:lokasi}).
+
+\kasus{Simulasi Wokwi.} Wokwi tidak menyediakan sensor debit atau tekanan air, sehingga sketch
+\texttt{deteksi\_bocor.ino} menghitung pipa langsung di Arduino dengan rumus yang sama (bagi-dua 32~bit)
+lalu menambahkan derau acak. Tiga potensiometer (A0--A2) mengatur $p_s$, $d_b$, dan $x_b$; LCD 20$\times$4
+I2C menampilkan debit, tekanan, status, dan taksiran letak; LED (D5, D6) dan buzzer (D8) menjadi alarm.
+Nilai awal potensiometer di \texttt{diagram.json} (512, 384, 614) setara $p_s=100{,}1$~kPa, $d_b=3{,}00$~mm,
+dan $x_b=12{,}0$~m. Tabel~\ref{tab:arduino} dan Gambar~\ref{fig:wokwi} membandingkan bacaan LCD dengan Python pada setelan yang sama.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Bacaan LCD Wokwi dan hasil Python pada setelan sama; dalam kurung selisih terhadap Python.}
+\label{tab:arduino}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Besaran & Wokwi $t{=}41$~s & Wokwi $t{=}51$~s & Python \\
+\midrule
+$Q_1$ (L/mnt) & 39,8 ($-0{,}15$\%) & 39,7 ($-0{,}40$\%) & 39,86 \\
+$Q_2$ (L/mnt) & 37,3 ($+1{,}31$\%) & 36,8 ($-0{,}04$\%) & 36,82 \\
+$Q_1-Q_2$ & 3,05 ($+0{,}19$\%) & 3,11 ($+2{,}16$\%) & 3,04 \\
+Hilang (m$^3$/hari) & 4,38 ($-0{,}08$\%) & 4,38 ($-0{,}08$\%) & 4,38 \\
+\midrule
+ & \multicolumn{2}{c}{Wokwi, halaman 2, $t{=}74$~s} & \\
+\midrule
+$P_1$ (kPa) & \multicolumn{2}{c}{100,3 ($+0{,}20$\%)} & 100,10 \\
+$P_2$ (kPa) & \multicolumn{2}{c}{48,0 ($+0{,}86$\%)} & 47,59 \\
+$x_b$ taksiran (m) & \multicolumn{2}{c}{11,8 ($-1{,}70$\%)} & 12,00 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Selisih terbesar sekitar 2\,\% dan berasal dari derau 0,3~L/menit yang sengaja ditambahkan; $Q_1$ dan
+$Q_2$ di LCD adalah bacaan sesaat. Taksiran letak 11,8~m (meleset 0,2~m) masih di dalam simpangan hasil
+Python. Karena rumusnya sama, perbandingan ini menguji pengolahan data di Arduino (bagi-dua 32~bit, rata-rata
+bergerak, rumus lokasi), bukan fisikanya.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.62\linewidth]{wokwi_kasus_utama.png}
+\caption{LCD Wokwi pada kasus utama ($p_s\approx100$~kPa, $d_b\approx3$~mm, $x_b\approx12$~m), $t\approx51$~s.}
+\label{fig:wokwi}
+\end{figure}
+
+\kasus{Perbaikan sketch.} Uji awal di Wokwi menaksir letak 3,1~m padahal diatur 0~m. Penelusuran ulang di
+Python menunjukkan rumusnya benar; penyebabnya rata-rata bergerak 20~s yang masih mencampur data setelan
+lama setelah potensiometer diputar. Sketch kini membuang rata-rata lama setiap kali setelan berubah,
+menampilkan ``tunggu'' selama 30~s, dan membatasi taksiran pada 0,5--19,5~m.
+
+\kasus{Keterbatasan sensor.} Sensor turbin murah meleset beberapa persen; pada 38~L/menit, galat 3\,\%
+setara 1,1~L/menit, lebih besar dari batas alarm. Kedua sensor perlu dinolkan bersama saat pipa belum
+bocor, mirip prosedur nol pada modul \cite{modul2}. Sensor turbin juga memiliki debit minimum.
+
+%=============================================================================
+\kasus{Rangkaian dan daftar alat.} Gambar~\ref{fig:rangkaian} menunjukkan rangkaian, dan Tabel~\ref{tab:komponen} merinci komponen serta alat yang dipakai. Pada kolom Versi, S berarti dipakai pada simulasi Wokwi dan H berarti dipakai bila alat dibuat sebagai perangkat keras.
+
+\begin{figure}[!htb]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[>=stealth, font=\small]
+  \draw[thick,fill=blue!8] (0,0) rectangle (3,5.2);
+  \node[font=\bfseries] at (1.5,4.85) {Arduino Uno};
+  \foreach \y/\t in {4.2/A0, 3.7/A1, 3.2/A2, 2.6/A4 (SDA), 2.1/A5 (SCL), 1.5/D2, 1.0/D5, 0.5/D6}
+     \node[anchor=east] at (2.9,\y) {\t};
+  \node[anchor=west] at (0.1,1.0) {D8};
+  \draw[thick,fill=green!8] (6,3.0) rectangle (9.4,4.5);
+  \node[align=center] at (7.7,3.75) {3 potensiometer\\(tekanan, diameter, letak)};
+  \draw[thick,orange!80!black] (3,4.2) -- (6,4.2);
+  \draw[thick,orange!80!black] (3,3.7) -- (6,3.7);
+  \draw[thick,orange!80!black] (3,3.2) -- (6,3.2);
+  \draw[thick,fill=green!8] (6,1.85) rectangle (9.4,2.85); \node at (7.7,2.35) {LCD 20$\times$4 I2C};
+  \draw[thick,green!50!black] (3,2.6) -- (6,2.6); \draw[thick,blue!70!black] (3,2.1) -- (6,2.1);
+  \draw[thick,fill=green!8] (6,1.25) rectangle (9.4,1.75); \node at (7.7,1.5) {tombol ke GND};
+  \draw[thick,violet] (3,1.5) -- (6,1.5);
+  \draw[thick,fill=green!8] (6,0.25) rectangle (9.4,1.15);
+  \node[align=center,font=\footnotesize] at (7.7,0.7) {LED hijau, LED merah\\(+ R 220 $\Omega$)};
+  \draw[thick,green!60!black] (3,1.0) -- (6,1.0); \draw[thick,red] (3,0.5) -- (6,0.5);
+  \draw[thick,fill=green!8] (-3.2,0.6) rectangle (-1.2,1.4); \node at (-2.2,1.0) {buzzer};
+  \draw[thick,yellow!60!black] (0,1.0) -- (-1.2,1.0);
+  \node[font=\footnotesize,gray] at (4.5,-0.35) {kabel jumper; semua GND dan 5V disatukan};
+\end{tikzpicture}}
+\caption{Rangkaian di Wokwi. Potensiometer menggantikan kondisi pipa, LCD menampilkan debit, tekanan,
+dan tebakan letak bocor, sedangkan LED dan buzzer dipakai sebagai alarm.}
+\label{fig:rangkaian}
+\end{figure}
+
+\begin{table*}[!t]
+\centering
+\small
+\caption{Komponen dan alat.}
+\label{tab:komponen}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}cp{3.2cm}p{5cm}p{6cm}cc@{}}
+\toprule
+No & Komponen & Spesifikasi & Fungsi & Jml & Versi \\
+\midrule
+1 & Arduino Uno & ATmega328P, 16 MHz, ADC 10 bit & menghitung selisih debit, menyalakan alarm, mengirim data lewat Serial & 1 & S, H \\
+2 & Potensiometer & 10 k$\Omega$, ke A0, A1, A2 & pengganti tekanan PDAM, ukuran lubang, dan letak bocor & 3 & S \\
+3 & LCD 20$\times$4 I2C & alamat 0x27, SDA A4, SCL A5 & menampilkan debit, tekanan, status, dan tebakan letak bocor & 1 & S, H \\
+4 & Tombol tekan & ke D2 (INPUT\_PULLUP) & ganti halaman LCD & 1 & S, H \\
+5 & LED + resistor & hijau D5, merah D6, 220 $\Omega$ & tanda normal / bocor & 2 & S, H \\
+6 & Buzzer & ke D8 & alarm bunyi & 1 & S, H \\
+7 & Sensor debit turbin & efek Hall, 3/4 inci, keluaran pulsa & mengukur $Q_1$ dan $Q_2$ & 2 & H \\
+8 & Sensor tekanan & 0--1,2 MPa, keluaran 0,5--4,5 V & mengukur $P_1$ dan $P_2$ & 2 & H \\
+9 & Pipa PVC & 3/4 inci, panjang 20 m & pipa yang diuji & 1 & H \\
+10 & Keran dan sambungan & 3/4 inci & ujung keluaran dan tempat sensor & 1 set & H \\
+11 & Gelas ukur dan stopwatch & 1000 mL & mengukur debit bocor secara langsung & 1 set & H \\
+12 & Breadboard dan kabel jumper & --- & menyambung komponen & 1 set & S, H \\
+13 & Kabel USB A--B & --- & daya dan Serial 115200 baud & 1 & S, H \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\noindent Perangkat lunak yang kami pakai: Wokwi untuk simulasi Arduino, Python~3 dengan NumPy untuk
+perhitungan, Gnuplot untuk grafik, dan \LaTeX\ (Overleaf) untuk laporan.
+
+\section{Keterbatasan}\label{sec:batas}
+\begin{enumerate}
+  \item $f$ dianggap konstan, padahal bergantung pada $Re$ dan kekasaran pipa; untuk aliran sangat pelan
+        model tidak berlaku.
+  \item Rugi minor di sambungan, belokan, dan katup belum dihitung.
+  \item Rumus (\ref{eq:lokasi}) hanya berlaku untuk satu lubang tanpa cabang atau pelanggan lain di antara
+        kedua sensor.
+  \item Lubang 1~mm hanya membuang sekitar 0,35~L/menit, di bawah batas alarm; sistem baru menangkap lubang
+        mulai sekitar 1,7~mm.
+  \item $C_d$, $C_{d,k}$, dan derau sensor adalah asumsi; data sensor virtual dibangkitkan dari model yang
+        sama, sehingga belum ada validasi dengan pipa nyata.
+\end{enumerate}
+
+%=============================================================================
+\section{Kesimpulan}
+\begin{enumerate}
+  \item Kebocoran pipa dapat dihitung dengan menggabungkan kontinuitas, Bernoulli dengan rugi gesek, dan
+        Torricelli menjadi $F(p_b)=0$ yang diselesaikan dengan bagi-dua. Lubang 3~mm pada 1~bar membuang
+        \QbocorPipa~L/menit (\hilangHariPipa~L/hari).
+  \item Debit bocor naik dengan luas lubang, sebanding $\sqrt{p_s}$, dan lebih besar bila lubang dekat sumber.
+        Mengabaikan gesekan memberi galat \galatIdealMinPipa--\galatIdealMaksPipa\,\%, sama dengan
+        $\sqrt{p_s/p_b}-1$.
+  \item Selisih dua sensor debit yang dirata-rata 10~s mendeteksi bocor dalam \tTundaPipa~s tanpa alarm
+        palsu untuk lubang $\gtrsim1{,}7$~mm, dan letaknya dapat ditaksir dengan simpangan
+        \simpLokMinPipa--\simpLokMaksPipa~m.
+  \item Pada perangkat nyata, galat sensor debit dapat melebihi batas alarm sehingga kalibrasi nol bersama
+        kedua sensor wajib dilakukan.
+\end{enumerate}
+
+\begin{thebibliography}{9}
+\bibitem{modul2} A. Radhy, \emph{Modul Fisika Terapan: Mekanika Fluida (Part 2) -- Tekanan Hidrostatika,
+  Pascal, Archimedes, Kontinuitas, dan Bernoulli}, Teknik Instrumentasi, Fakultas Vokasi, Institut
+  Teknologi Sepuluh Nopember, 2026.
+\bibitem{hrw} D. Halliday, R. Resnick, dan J. Walker, \emph{Fundamentals of Physics}, Wiley.
+\bibitem{white} F. M. White, \emph{Fluid Mechanics}, McGraw-Hill. (Rumus Darcy--Weisbach, faktor gesek,
+  dan koefisien debit lubang.)
+\bibitem{munson} B. R. Munson, T. H. Okiishi, W. W. Huebsch, dan A. P. Rothmayer, \emph{Fundamentals of
+  Fluid Mechanics}, Wiley.
+\end{thebibliography}
+
+\appendix
+\section{Bahan Tanya Jawab}
+\begin{enumerate}
+  \item \textbf{Mengapa debit masuk naik ketika pipa bocor?} Lubang menambah jalan keluar sehingga hambatan
+        total pipa turun; dengan $p_s$ tetap, $Q_1$ naik dari \QnormalPipa\ ke \QsatuPipa~L/menit.
+  \item \textbf{Mengapa harus bagi-dua?} Persamaan (\ref{eq:F}) memuat tiga akar berbeda dalam $p_b$
+        sehingga tidak dapat diselesaikan aljabar; $F(0)>0$ dan $F(p_s)<0$ menjamin akar ada di selang itu.
+  \item \textbf{Mengapa model ideal selalu terlalu besar?} Gesekan membuat $p_b<p_s$, dan debit Torricelli
+        sebanding $\sqrt{p}$, sehingga galatnya $\sqrt{p_s/p_b}-1>0$.
+  \item \textbf{Mengapa debit bocor sebanding $\sqrt{p_s}$?} Kecepatan semburan $v=\sqrt{2p/\rho}$; tekanan
+        empat kali lipat hanya menggandakan debit.
+  \item \textbf{Dari mana rumus letak bocor?} Dari menyamakan $p_b$ yang dihitung dari arah S1 dan dari arah
+        S2 memakai (\ref{eq:darcy}).
+  \item \textbf{Mengapa selisih debit dirata-rata?} Derau sensor 0,3~L/menit membuat selisih mentah
+        kadang melewati batas 1~L/menit; rata-rata 10~s menekan derau tanpa memperlambat deteksi terlalu banyak.
+  \item \textbf{Apa yang belum tervalidasi?} $f$, $C_d$, dan derau sensor nyata, serta seluruh model terhadap
+        pipa sungguhan.
+\end{enumerate}
+
+\section{Pemetaan Rubrik}
+\begin{center}
+\small
+\begin{tabular}{@{}>{\raggedright}p{3.7cm}>{\raggedright\arraybackslash}p{4.3cm}@{}}
+\toprule
+Kriteria & Letak di paper \\
+\midrule
+A. Rumusan kasus dan sumber & Bagian 1, 2, Pustaka \\
+B. Model fisika dan penurunan & Bagian 3 (Gambar~\ref{fig:sistem}) \\
+C. Python dan keterulangan & Bagian 4, \texttt{simulasi\_bocor.py}, \texttt{README.md} \\
+D. Verifikasi dan batas validasi & Bagian 5 \\
+E. Eksperimen numerik & Bagian 6 \\
+F. Kaitan instrumentasi & Bagian 7 (Arduino/Wokwi) \\
+G. Laporan dan komunikasi & Seluruh dokumen \\
+H. Penguasaan individu & Lampiran A \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\end{document}
